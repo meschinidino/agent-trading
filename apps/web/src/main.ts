@@ -1,4 +1,5 @@
 import { S, LANG, IS_EN, LOCALE, setLang, orderText, localizeServerReply, localizeServerMessage } from "./i18n";
+import { executionCopy, refreshAccountViews } from "./execution-history";
 import { mountWalletPanel } from "./wallet-panel";
 import { mountPrivyIfEnabled } from "./privy";
 import { DES, DEN } from "./demo-i18n";
@@ -262,15 +263,36 @@ function renderAssetDetail(a: any) {
   $("adInvest").addEventListener("click", () => sendChat(orderText(10, NAMES[a.symbol] || a.symbol)));
 }
 
+function legacyReceipt(x: any) {
+  const [title, detail] = executionCopy(x.executionState, IS_EN) ?? executionCopy("outcome_unknown", IS_EN);
+  const field = (key: string, value: unknown) => value == null ? "" : `<dt>${esc(key)}</dt><dd>${esc(String(value))}</dd>`;
+  const explorer = /^https:\/\/solscan\.io\/tx\/[1-9A-HJ-NP-Za-km-z]{80,90}$/.test(x.explorerUrl ?? "")
+    ? `<a href="${esc(x.explorerUrl)}" target="_blank" rel="noopener">Explorer</a>` : "";
+  return `<details class="legacy-receipt" open>
+    <summary>REAL · ${esc(title)} · ${esc(NAMES[x.symbol] || x.symbol)}</summary>
+    <p>${esc(detail)}</p>
+    <dl>
+      ${field(IS_EN ? "Signature" : "Firma", x.txSignature)}${field("Slot", x.slot)}
+      ${field(IS_EN ? "Fee (lamports)" : "Comisión (lamports)", x.feeLamports)}
+      ${field(IS_EN ? "USDC debited (atomic)" : "Débito USDC (atómico)", x.actualInAtomic)}
+      ${field(IS_EN ? "Output (atomic)" : "Recibido (atómico)", x.actualOutAtomic)}
+      ${field(IS_EN ? "Code" : "Código", x.errorCode)}
+    </dl>
+    ${explorer}
+    ${x.canReconcile ? `<button type="button" class="btn-ghost" data-reconcile="${esc(x.id)}">${IS_EN ? "Recheck receipt" : "Consultar recibo"}</button>` : ""}
+  </details>`;
+}
+
 function renderHistory(items: any[]) {
   const label: Record<string, [string, string]> = {
-    executed: [S.stExecuted, "st-executed"], confirmed: [S.stExecuted, "st-executed"],
+    executed: [S.stExecuted, "st-executed"], confirmed: [S.stPending, "st-pending"],
     rejected: [S.stRejected, "st-rejected"],
     expired: [S.stExpired, "st-expired"], superseded: [S.stSuperseded, "st-expired"],
     pending_confirmation: [S.stPending, "st-pending"], proposed: [S.stProposed, "st-pending"],
   };
   $("history").innerHTML = items.length
     ? items.map((x) => {
+        if (x.mode === "real") return legacyReceipt(x);
         const [txt, cls] = label[x.status] || [x.status, "st-expired"];
         const when = new Date(x.createdAt).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
         return `<div class="lrow"><span class="l-act">${x.type === "sell" ? S.histSell : S.histBuy} ${S.histOf} ${NAMES[x.symbol] || x.symbol}</span>${x.amountUsd != null ? `<span class="l-amt num">${fmtUsd(x.amountUsd)}</span>` : ""}<span class="l-st ${cls}">${txt}</span><span class="l-meta num">${when}</span></div>`;
@@ -278,12 +300,31 @@ function renderHistory(items: any[]) {
     : `<div class="empty-hist">${S.emptyHist}</div>`;
 }
 
-async function refresh() {
-  try {
-    const [p, h] = await Promise.all([api("GET", "/api/v1/portfolio"), api("GET", "/api/v1/transactions")]);
-    renderPortfolio(p);
-    renderHistory(h.items || []);
-  } catch { /* sesión vencida o API caída: la UI queda en estado vacío */ }
+for (const container of [$("history"), $("card")]) {
+  container.addEventListener("click", async (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-reconcile]");
+    if (!button || button.disabled) return;
+    button.disabled = true;
+    try {
+      const id = encodeURIComponent(button.dataset.reconcile!);
+      await api("POST", `/api/v1/confirmations/${id}/reconcile`);
+      if (container === $("card") && container.contains(button)) {
+        const receipt = await api("GET", `/api/v1/confirmations/${id}`);
+        if (container.contains(button)) container.innerHTML = legacyReceipt(receipt);
+      }
+      await refresh();
+    } catch (e: any) { addMsg("err", e.message); }
+    finally { button.disabled = false; }
+  });
+}
+
+function refresh() {
+  return refreshAccountViews(
+    () => api("GET", "/api/v1/portfolio"),
+    () => api("GET", "/api/v1/transactions"),
+    renderPortfolio,
+    renderHistory,
+  );
 }
 
 function startPrices() {
@@ -323,7 +364,7 @@ function connectLive() {
     if (!currentCard || ev.id !== currentCard.id || !$("confirmCard")) return;
     if (ev.status === "expired") showExpired(currentCard, currentCardText, true);
     else if (ev.status === "rejected" || ev.status === "superseded" || ev.status === "failed") { clearInterval(countdown); $("card").innerHTML = ""; currentCard = null; addMsg("bot", S.confirmUpdatedLive); }
-    else if (ev.status === "executed") { clearInterval(countdown); showReceipt(currentCard, { status: "executed", message: "" }); currentCard = null; }
+    else if (ev.status === "executed" && ev.mode !== "real") { clearInterval(countdown); showReceipt(currentCard, { status: "executed", message: "" }); currentCard = null; }
   });
   liveSource.onerror = () => { closeLiveSource(); setLiveState("retry"); scheduleLiveRetry(); };
 }
@@ -700,6 +741,7 @@ async function openDeepLinkConfirmation() {
   try {
     await api("GET", "/api/v1/me");
     const c = await api("GET", `/api/v1/confirmations/${cid}`);
+    if (c.mode === "real") { $("card").innerHTML = legacyReceipt(c); return; }
     showCard({ ...c, side: c.side || "buy", human: NAMES[c.symbol] || c.symbol, quotedOut: c.quoteOut ?? c.quotedOut, minOut: c.quoteMinOut ?? c.minOut, mode: c.mode || "paper" }, `Confirmación MCP ${cid}`);
     addMsg("bot", "Te prepararon esta compra desde tu agente externo. Revisala acá: recién firma o rechaza en Onda.");
   } catch (e: any) { addMsg("err", "No pude abrir esa confirmación desde el link. Entrá y fijate tu historial: " + e.message); }

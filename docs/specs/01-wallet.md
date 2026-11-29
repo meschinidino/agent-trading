@@ -85,6 +85,16 @@ Administrar keypairs propios (guardar seeds en un KMS propio, firmar transaccion
 3. **Topes por capa:** saldo cero en mainnet + flag de ejecución apagado (demo) → confirmation gate (siempre) → spending limit de Connect (fase 2). Ninguna capa sustituye a otra.
 4. **La session del MCP es un secreto operativo:** vive en la máquina del operador, no se commitea, no se sincroniza.
 
+## Piloto con wallet del usuario (DIN-45)
+
+**No activable.** Esta versión no prepara, entrega, solicita firma ni envía transacciones de compra real. `EXECUTION_ENABLED=true` y `EXECUTION_MODE=wallet` no cambian esa decisión. Validar respuesta JSON, firma o simulación no autoriza por sí solo todo el mensaje v0.
+
+Antes de permitir ninguna ruta, auditar el wire format, las tablas de direcciones resueltas, cada programa/instrucción/cuenta, autoridad y permisos, mints/owners, fee/prioridad/rent, y enforcement ExactIn/minOut. Usar fixtures representativas de swaps benignos verificables. Si una instrucción, cuenta o comportamiento queda sin acotar, rechazar antes de entregar los bytes.
+
+- La prueba de posesión solo está disponible para pares `user_id=wallet` provisionados (`EXECUTION_WALLET_BINDINGS`), en el origen HTTPS exacto (`EXECUTION_WALLET_ORIGIN`). El desafío de 2 minutos liga origen, red, cuenta, sesión y nonce. La firma no autoriza ninguna transacción. La prueba vale 15 minutos y no abre el bloqueo de ruta.
+- La reconciliación histórica solo lee un RPC HTTPS explícito (`EXECUTION_RECONCILE_RPC_URL`). Comprueba genesis, firma/bytes y metadatos observados. Nunca declara éxito para una ruta sin política auditada ni reenvía. Una firma registrada no prueba broadcast. Los intentos inciertos y discrepancias no liberan sus reservas por un timeout. La falta de evidencia de inclusión no es evidencia de no aterrizaje.
+- Antes del piloto también hay que cerrar H11, aprobar la custodia/origen y validar el prompt del proveedor, sin firmantes delegados. Sin fondeo, deploy ni cambio productivo en DIN-45.
+
 ## Criterios de aceptación
 
 - [ ] `wallet_addresses` devuelve la Solana address de la agent wallet y queda registrada en la config de la demo (sin secretos en el repo).

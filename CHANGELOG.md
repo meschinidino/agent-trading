@@ -8,6 +8,12 @@
 ### Changed
 - CI suma el job `go` (gofmt, vet y suite offline) en paralelo al job de Node.
 
+## [0.14.0] - 2026-11-29
+
+### Added
+- DIN-45: prueba de posesión de wallet ligada a cuenta y sesión provisionadas. La ejecución real queda bloqueada en código incluso si se prenden flags: no se entrega ni se envía ninguna transacción de compra.
+- DIN-45: reconciliación histórica de solo lectura, sin reenvío, con resultados inciertos, vistos en red, finalizados con error y finalizados que requieren revisión. Las reservas de resultados inciertos no se liberan por un timeout.
+
 ## [0.13.1] - 2026-11-29
 
 ### Added

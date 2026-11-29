@@ -1,5 +1,8 @@
 # 04 — Confirmation gate
 
+> DIN-45: las intenciones reales se rechazan antes de preparar la firma o entregar bytes. Leer o reconciliar una orden previa nunca envía una transacción.
+
+
 ## Objetivo
 
 Especificar la validación que separa una intención de un movimiento de fondos: estados, TTL, idempotency, copy exacto y audit log. Es la pieza de seguridad central del producto.

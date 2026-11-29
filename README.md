@@ -4,7 +4,7 @@ English | [Español](README.es.md)
 
 A natural-language investing agent that buys tokenized stocks and ETFs (xStocks) from a crypto wallet behind a confirmation gate. This repository is `agent-trading`; **Onda** is the product name.
 
-**Repository version: 0.11.0** · **Live preview:** https://onda.wonderfulsky-b50ff12c.eastus.azurecontainerapps.io/ · Internal demo — paper execution only.
+**Repository version: 0.14.0** · **Live preview:** https://onda.wonderfulsky-b50ff12c.eastus.azurecontainerapps.io/ · Internal demo — paper execution only.
 
 ## Live preview
 
@@ -14,7 +14,7 @@ What works there today: register and sign in, create a paper wallet and fund it,
 
 A static design mockup is also live at https://agenttradingprev6cbfcf.z13.web.core.windows.net/ — that is a **design mockup only**, not the app.
 
-What the live preview deliberately does **not** do: real execution is off (`EXECUTION_ENABLED=false`), signed transactions still run through the Phantom MCP signing service (operator-hosted), and the Eve/LLM chat mode is off without model keys (`AGENT_MODE=parser`).
+What the live preview deliberately does **not** do: real execution is off (`EXECUTION_ENABLED=false`), the preview never requests a real transaction signature, and the Eve/LLM chat mode is off without model keys (`AGENT_MODE=parser`).
 
 ## The idea
 
@@ -120,7 +120,7 @@ TypeScript monorepo (Node 24, pnpm workspaces):
 | `agent/` | Eve 1.5.0 agent scaffold (instructions mirror + thin tools); chat runs on the deterministic parser by default (`AGENT_MODE=parser`) |
 | `deploy/` | `Dockerfile` and Azure deploy runbook |
 | `tools/devnet-rehearsal/` | Isolated test tooling for a Solana devnet transfer rehearsal (no app, Phantom, or production access) |
-| `backend-go/` | Go implementation of the same API as a standalone build target (parity track; Node stays the deployed runtime — see [`backend-go/MIGRATION-REPORT.md`](backend-go/MIGRATION-REPORT.md)) |
+| `backend-go/` | Standalone Go API targeting parity with Node v0.10.1; Node stays deployed — see [`backend-go/MIGRATION-REPORT.md`](backend-go/MIGRATION-REPORT.md) |
 | `docs/specs/` | The full spec package (in Spanish; the repo's working language for product docs) |
 
 ```mermaid
@@ -131,7 +131,6 @@ flowchart TD
     GATE -->|"pending_confirmation"| UI
     UI -->|"slide-to-sign / reject"| BE
     BE -->|"only if confirmed"| EXEC["Paper fill after real simulation"]
-    EXEC -.->|"execution flag on (future)"| MCP["Phantom MCP — signing service (operator-hosted)"]
     MCP -.-> JUP["Jupiter Swap API v2 — /order · /build"]
     JUP -.-> SOL["Solana — USDC → SPYx / AAPLx / NVDAx"]
 ```
@@ -139,7 +138,7 @@ flowchart TD
 Key decisions (full detail in [`docs/specs/`](docs/specs/README.md)):
 
 1. The confirmation gate lives in the backend; the frontend only presents it.
-2. Jupiter Swap API v2 quotes, builds and simulates — and, once the flag flips, executes. Phantom `buy` is quote-comparison only, never the executor, because it is opaque about slippage and takes no explicit minimum-out.
+2. Jupiter Swap API v2 supplies quotes and transaction bytes for paper simulation. This build has no route that signs or submits a real purchase.
 3. Phantom MCP covers the single-agent demo path (local session, one agent wallet, not multi-tenant); the multi-user path is Phantom Connect (phase 2, not implemented).
 4. Paper fills credit the quote's `outAmount` only after a successful real mainnet simulation, and are labeled paper everywhere.
 
@@ -152,6 +151,8 @@ external behavior: same paths, JSON fields, status codes, error codes, session/C
 confirmation gate, audit chain, MCP tools and OAuth server, reading the production SQLite
 file without a migration. It is **not deployed**: Node remains the runtime on Azure
 Container Apps. The Go release image runs without root; see [deploy notes](deploy/README.md) for storage permissions.
+
+The wallet ownership proof and read-only historical reconciliation in DIN-45 are Node-only; neither backend supports real purchases.
 
 ```bash
 cd backend-go
@@ -179,7 +180,7 @@ The full runbook — resources, build, and teardown commands, including the vari
 ## Roadmap
 
 - **Phase 1 — Live internal demo (done):** v0.1.0 MVP (PR #4), Terminal amable UI (PR #7), Onda branding + Azure deploy (PR #8) → v0.2.0. Live at the preview URL.
-- **Phase 1.1 — SSE live updates enabled on the preview (v0.6.0):** authenticated `GET /api/v1/events` (session cookie, heartbeat, per-user isolation) streams Jupiter quote ticks every 12s (backed by the existing 60s Jupiter price cache), confirmation state changes for the owner only, and a portfolio-changed signal that makes the UI refetch the authoritative snapshot; the web client reconnects with backoff and degrades to the previous 30s manual refresh when SSE is down. Still pending in 1.1: real execution behind `EXECUTION_ENABLED` pending the operator's funding decision and the spec-01 KMS checklist; optionally, a `devnet` MCP signing proof initiated from the API.
+- **Phase 1.1 — SSE live updates enabled on the preview (v0.6.0):** authenticated `GET /api/v1/events` (session cookie, heartbeat, per-user isolation) streams Jupiter quote ticks every 12s (backed by the existing 60s Jupiter price cache), confirmation state changes for the owner only, and a portfolio-changed signal that makes the UI refetch the authoritative snapshot; the web client reconnects with backoff and degrades to the previous 30s manual refresh when SSE is down. Real wallet purchases are blocked in code until a specific route has an audited transaction policy.
 - **Phase 1.2 — Onda MCP (live on the Azure preview as an internal demo since 2026-11-27):** remote MCP server (Streamable HTTP at `/mcp`, 7 tools, per-user API tokens with 90-day expiry) so users can operate from their own agent (ChatGPT/Claude/Cursor) with signing always in Onda; enabled in production with `MCP_ENABLED=true` and proven end-to-end with a real MCP client (quote → propose → pending → physical slide-to-sign → executed paper). Still an internal demo (H11 open) on the raw Azure URL: no custom domain yet (Q-M3) and no public onboarding; OAuth 2.1 is phase 1.3. Local run: [Run the Onda MCP locally](#run-the-onda-mcp-locally). See [`docs/specs/07-onda-mcp.md`](docs/specs/07-onda-mcp.md).
 - **Phase 1.3 — OAuth 2.1 for the MCP (v0.9.0, staging only, behind `MCP_OAUTH_ENABLED=false`):** Onda is its own authorization server (RFC 9728/8414 metadata, dynamic client registration, authorization code + PKCE S256, RFC 8707 resource binding, rotating refresh tokens, consent screen inside the existing Onda session, grants revocable in Settings). Same closed scopes, no execute scope, 90-day API tokens keep working. Verified only with the official MCP SDK client against a local server; ChatGPT/Claude/Cursor compatibility is **not tested** (see `docs/specs/07-onda-mcp.md` §3.4).
 - **Product demo, one click (v0.10.0, internal demo, behind `DEMO_MODE_ENABLED=false`):** "Try without signing up" creates an ephemeral paper user (US$1,000 practice USDC, visible "Demo · paper" banner, 24 h expiry with a cleanup sweep, per-IP rate limit, global active cap, one MCP token per demo, no OAuth grants). Includes a 5-step ES/EN guided tour with skip and replay, a "Connect your agent" panel (one-click token, copy-paste blocks for Claude Desktop/Cursor/curl with the real `/mcp` URL, server-side `tools/list` test), and Spanish-first suggested prompts including "dame la ficha de NVDAx". Paper only; `EXECUTION_ENABLED` untouched. Set `TRUST_PROXY=true` behind an ingress so the IP limit sees real client IPs.
@@ -196,7 +197,7 @@ Recorded 2026-11-27 (detail in spec 06):
 - **Q3 — Live updates: SSE.** Implemented in v0.6.0 (phase 1.1): `GET /api/v1/events` with the web session; MCP keeps polling by design (Q-M4).
 - **Q4 — MCP host: operator host (single-tenant dev host today).** A dedicated host only if the demo needs it.
 - **Q6 — Voice input: no.** Out of scope for now.
-- **Execution stays off:** `EXECUTION_ENABLED=false` until the operator decides on funding.
+- **Real purchases are blocked in code.** Funding or changing a flag can't enable them. Before a pilot, validate that the entire transaction matches the authorized swap (including resolved lookup tables, accounts, fees and the enforced minimum), prove that a real wallet provider presents and signs only that transaction after approval, and verify finality and settlement against on-chain evidence.
 - **H11 — OPEN (owner: project owner):** xStocks eligibility for an operator in Argentina is still **unverified**. Until verified, the demo stays internal-only. This is the one open compliance item and it gates any third-party showing.
 
 Honest limits: paper execution only, MCP live only as an internal demo on the raw Azure URL (no custom domain, no public directories, H11 still open), no Phantom Connect, no ARS on-ramp, no voice. Nothing here is financial advice.
@@ -210,6 +211,10 @@ Honest limits: paper execution only, MCP live only as an internal demo on the ra
 - [`CHANGELOG.md`](CHANGELOG.md) — release notes (Spanish)
 
 > The bilingual scope of this repo is this root README. Product specs and docs under `docs/` stay in Spanish, the project's working language; so does the CHANGELOG.
+
+## Wallet purchase safety gate
+
+Real wallet purchases cannot be enabled in this build. The server never returns swap bytes to a wallet or relays a signed swap. A provisioned account can prove wallet control with a session-bound, single-use message, which authorizes no trade. Legacy receipts remain available for read-only reconciliation; uncertain attempts are not resubmitted. See [spec 01](docs/specs/01-wallet.md#piloto-con-wallet-del-usuario-din-45).
 
 ## Contributing
 

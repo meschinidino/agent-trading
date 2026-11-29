@@ -1,5 +1,8 @@
 # 05 — Backend API
 
+> DIN-45: la verificación de posesión requiere sesión, CSRF, origen HTTPS y par cuenta–wallet provisionado. Las compras reales se rechazan incluso con prueba válida. El historial conserva reconciliación de solo lectura para estados previos.
+
+
 ## Objetivo
 
 Fijar el contrato HTTP entre el chat UI, el backend/agente y los layers de wallet/swap, más el modelo de datos mínimo que lo sostiene.

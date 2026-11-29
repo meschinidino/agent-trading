@@ -19,6 +19,20 @@ export async function simulate(txB64: string) {
   const v = result?.value;
   return { err: v?.err ?? null, logs: (v?.logs || []) as string[], unitsConsumed: v?.unitsConsumed, slot: result?.context?.slot };
 }
+export async function executionRpc(method: "getGenesisHash" | "getTransaction" | "getSignatureStatuses", params: unknown[]) {
+  if (!["getGenesisHash", "getTransaction", "getSignatureStatuses"].includes(method)) throw new Error("Reconciliation RPC is read-only");
+  const rpcUrl = new URL(config.executionReconcileRpcUrl);
+  if (rpcUrl.protocol !== "https:") throw new Error("Reconciliation requires an HTTPS RPC");
+  const res = await fetch(rpcUrl, {
+    method: "POST", redirect: "error", signal: AbortSignal.timeout(5000),
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: method, method, params }),
+  });
+  if (!res.ok) throw new Error("Execution RPC unavailable");
+  const body = await res.json();
+  if (body?.id !== method || body.error || !Object.hasOwn(body, "result")) throw new Error("Invalid execution RPC response");
+  return body.result;
+}
 export async function getSolBalance(address: string) { const r = await rpc("getBalance", [address]); return r.value as number; }
 export async function getTokenBalances(address: string) {
   const out: { mint: string; amountAtomic: string; uiAmount: number }[] = [];

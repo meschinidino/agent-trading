@@ -9,6 +9,10 @@ export const config = {
   simulationProofTaker: process.env.SIMULATION_PROOF_TAKER || "2AQdpHJ2JpcEgPiATUXjQxA8QmafFegfQwSLWSprPicm",
   executionEnabled: process.env.EXECUTION_ENABLED === "true",
   executionMode: process.env.EXECUTION_MODE || "paper",
+  executionNetwork: process.env.EXECUTION_NETWORK || "devnet",
+  executionWalletBindings: process.env.EXECUTION_WALLET_BINDINGS || "",
+  executionWalletOrigin: process.env.EXECUTION_WALLET_ORIGIN || "",
+  executionReconcileRpcUrl: process.env.EXECUTION_RECONCILE_RPC_URL || "",
   agentMode: process.env.AGENT_MODE || "parser",
   gateTtlMs: Number(process.env.GATE_TTL_MS || 60000),
   slippageBps: Number(process.env.SLIPPAGE_BPS || 50),
@@ -56,5 +60,5 @@ export const config = {
   // heartbeat para proxies. Sin env nueva salvo estos dos con default seguro.
   ssePriceTickMs: Number(process.env.SSE_PRICE_TICK_MS || 12000),
   sseHeartbeatMs: Number(process.env.SSE_HEARTBEAT_MS || 20000),
-  serverVersion: "0.10.1",
+  serverVersion: "0.14.0",
 };
