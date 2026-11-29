@@ -143,7 +143,7 @@ Key decisions (full detail in [`docs/specs/`](docs/specs/README.md)):
 
 ## Go backend (parity track)
 
-The authenticated paper plan, proposal cap and monthly activity report are available for **local Go rehearsal only**, with `PAPER_PLAN_ENABLED=true`, including a dedicated `/plan` screen with create, edit, revision history and the month report. The flag is off by default; Node doesn't serve this feature, its route shows a plain notice and the web controls stay hidden. See the [offline walkthrough](docs/specs/08-paper-plan.md#ensayo-local-con-fixtures).
+The authenticated paper plan, proposal cap and monthly activity report are available for **local Go rehearsal only**, with `PAPER_PLAN_ENABLED=true`, including a dedicated `/plan` screen with create, edit, revision history, the month report, scheduled contribution reminders that only become a proposal when you prepare them, and the month's shortfall. The flag is off by default; Node doesn't serve this feature, its route shows a plain notice and the web controls stay hidden. See the [offline walkthrough](docs/specs/08-paper-plan.md#ensayo-local-con-fixtures).
 
 [`backend-go/`](backend-go/README.md) is a Go implementation of the API with the same
 external behavior: same paths, JSON fields, status codes, error codes, session/CSRF rules,
