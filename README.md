@@ -4,7 +4,7 @@ English | [Español](README.es.md)
 
 A natural-language investing agent that buys tokenized stocks and ETFs (xStocks) from a crypto wallet behind a confirmation gate. This repository is `agent-trading`; **Onda** is the product name.
 
-**Repository version: 0.10.2** · **Live preview:** https://onda.wonderfulsky-b50ff12c.eastus.azurecontainerapps.io/ · Internal demo — paper execution only.
+**Repository version: 0.11.0** · **Live preview:** https://onda.wonderfulsky-b50ff12c.eastus.azurecontainerapps.io/ · Internal demo — paper execution only.
 
 ## Live preview
 
@@ -142,6 +142,8 @@ Key decisions (full detail in [`docs/specs/`](docs/specs/README.md)):
 4. Paper fills credit the quote's `outAmount` only after a successful real mainnet simulation, and are labeled paper everywhere.
 
 ## Go backend (parity track)
+
+The authenticated paper plan, proposal cap and monthly activity report are available for **local Go rehearsal only**, with `PAPER_PLAN_ENABLED=true`. The flag is off by default; Node doesn't serve this feature and the web controls stay hidden. See the [offline walkthrough](docs/specs/08-paper-plan.md#ensayo-local-con-fixtures).
 
 [`backend-go/`](backend-go/README.md) is a Go implementation of the API with the same
 external behavior: same paths, JSON fields, status codes, error codes, session/CSRF rules,
