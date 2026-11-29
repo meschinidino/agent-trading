@@ -4,7 +4,7 @@
 
 Un agente inversor en lenguaje natural que compra acciones y ETFs tokenizados (xStocks) desde una wallet cripto detrás de un confirmation gate. Este repo es `agent-trading`; **Onda** es el nombre del producto.
 
-**Versión del repo: 0.7.2** · **Preview en vivo:** https://onda.wonderfulsky-b50ff12c.eastus.azurecontainerapps.io/ · Demo interna — ejecución paper solamente.
+**Versión del repo: 0.9.0** · **Preview en vivo:** https://onda.wonderfulsky-b50ff12c.eastus.azurecontainerapps.io/ · Demo interna — ejecución paper solamente.
 
 ## Preview en vivo
 
@@ -157,6 +157,7 @@ El runbook completo — recursos, build y comandos de teardown, incluida la vari
 - **Fase 1 — Demo interna live (hecha):** MVP v0.1.0 (PR #4), UI Terminal amable (PR #7), branding Onda + deploy en Azure (PR #8) → v0.2.0. Live en la URL de preview.
 - **Fase 1.1 — Updates en vivo por SSE habilitados en el preview (v0.6.0):** `GET /api/v1/events` autenticado (cookie de sesión, heartbeat, aislamiento por usuario) emite ticks de cotización de Jupiter cada 12 s (sobre el cache de precios Jupiter de 60 s existente), cambios de estado de confirmations solo para su dueño y una señal de portfolio actualizado que hace que la UI refetchee el snapshot autoritativo; el cliente web reconecta con backoff y degrada al refresh manual de 30 s anterior cuando SSE cae. Sigue pendiente en 1.1: ejecución real detrás de `EXECUTION_ENABLED` pendiente de la decisión de fondeo del operador y del checklist KMS de la spec 01; opcionalmente, una proof de firma MCP en devnet iniciada desde la API.
 - **Fase 1.2 — Onda MCP (en vivo en el preview de Azure como demo interna desde el 2026-11-27):** servidor MCP remoto (Streamable HTTP en `/mcp`, 7 tools, API tokens por usuario con vencimiento a 90 días) para operar desde el agente propio del usuario (ChatGPT/Claude/Cursor) con firma siempre en Onda; prendido en producción con `MCP_ENABLED=true` y probado end-to-end con un cliente MCP real (quote → propose → pending → slide-to-sign físico → ejecutado paper). Sigue siendo demo interna (H11 abierto) sobre la URL cruda de Azure: todavía sin dominio propio (Q-M3) y sin onboarding público; OAuth 2.1 es la fase 1.3. Corrida local: [Correr el MCP de Onda localmente](#correr-el-mcp-de-onda-localmente). Ver [`docs/specs/07-onda-mcp.md`](docs/specs/07-onda-mcp.md).
+- **Fase 1.3 — OAuth 2.1 para el MCP (v0.9.0, solo staging, detrás de `MCP_OAUTH_ENABLED=false`):** Onda es su propio authorization server (metadata RFC 9728/8414, registro dinámico de clientes, authorization code + PKCE S256, binding de recurso RFC 8707, refresh tokens rotativos, pantalla de consentimiento dentro de la sesión de Onda, conexiones revocables en Settings). Mismos scopes cerrados, sin scope execute; los API tokens de 90 días siguen funcionando. Verificado solo con el cliente oficial del SDK de MCP contra un servidor local; la compatibilidad con ChatGPT/Claude/Cursor **no está probada** (ver `docs/specs/07-onda-mcp.md` §3.4).
 - **Fase 2 — Multi-usuario:** embedded wallets por usuario con Phantom Connect, spending limits por usuario (el gate sigue obligatorio).
 - **Fase 3 — Ramp en pesos:** fondeo ARS → USDC con un ramp de terceros; el agente opera igual que hoy.
 
