@@ -143,7 +143,7 @@ Decisiones clave (detalle completo en [`docs/specs/`](docs/specs/README.md)):
 
 ## Backend en Go (vía de paridad)
 
-El plan paper autenticado, el tope de propuestas y la actividad mensual están disponibles **solo para ensayo local en Go**, con `PAPER_PLAN_ENABLED=true`. El flag está apagado por defecto; Node no ofrece la función y la web mantiene ocultos los controles. Ver el [ensayo con fixtures](docs/specs/08-paper-plan.md#ensayo-local-con-fixtures).
+El plan paper autenticado, el tope de propuestas y la actividad mensual están disponibles **solo para ensayo local en Go**, con `PAPER_PLAN_ENABLED=true`, incluida una pantalla propia en `/plan` con alta, edición, historial de revisiones e informe del mes. El flag está apagado por defecto; Node no ofrece la función, su ruta muestra un aviso y la web mantiene ocultos los controles. Ver el [ensayo con fixtures](docs/specs/08-paper-plan.md#ensayo-local-con-fixtures).
 
 [`backend-go/`](backend-go/README.md) es una implementación en Go del API con el mismo
 comportamiento externo: mismas rutas, campos JSON, códigos de status y de error, reglas de
