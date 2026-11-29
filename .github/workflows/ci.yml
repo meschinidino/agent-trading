@@ -37,3 +37,25 @@ jobs:
         run: pnpm test
       - name: Render the kind overlay
         run: kubectl kustomize deploy/k8s/overlays/kind > /dev/null
+
+  go:
+    name: Go backend (parity suite)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: backend-go
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend-go/go.mod
+          cache-dependency-path: backend-go/go.sum
+      - name: Formatting
+        run: test -z "$(gofmt -l .)"
+      - name: Vet
+        run: go vet ./...
+      - name: Offline parity suite
+        run: go test ./... -short -count=1

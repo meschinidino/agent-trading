@@ -118,6 +118,7 @@ TypeScript monorepo (Node 24, pnpm workspaces):
 | `agent/` | Eve 1.5.0 agent scaffold (instructions mirror + thin tools); chat runs on the deterministic parser by default (`AGENT_MODE=parser`) |
 | `deploy/` | `Dockerfile` and Azure deploy runbook |
 | `tools/devnet-rehearsal/` | Isolated test tooling for a Solana devnet transfer rehearsal (no app, Phantom, or production access) |
+| `backend-go/` | Go implementation of the same API as a standalone build target (parity track; Node stays the deployed runtime — see [`backend-go/MIGRATION-REPORT.md`](backend-go/MIGRATION-REPORT.md)) |
 | `docs/specs/` | The full spec package (in Spanish; the repo's working language for product docs) |
 
 ```mermaid
@@ -139,6 +140,25 @@ Key decisions (full detail in [`docs/specs/`](docs/specs/README.md)):
 2. Jupiter Swap API v2 quotes, builds and simulates — and, once the flag flips, executes. Phantom `buy` is quote-comparison only, never the executor, because it is opaque about slippage and takes no explicit minimum-out.
 3. Phantom MCP covers the single-agent demo path (local session, one agent wallet, not multi-tenant); the multi-user path is Phantom Connect (phase 2, not implemented).
 4. Paper fills credit the quote's `outAmount` only after a successful real mainnet simulation, and are labeled paper everywhere.
+
+## Go backend (parity track)
+
+[`backend-go/`](backend-go/README.md) is a Go implementation of the API with the same
+external behavior: same paths, JSON fields, status codes, error codes, session/CSRF rules,
+confirmation gate, audit chain, MCP tools and OAuth server, reading the production SQLite
+file without a migration. It is **not deployed**: Node remains the runtime on Azure
+Container Apps and `VERSION` stays at 0.10.1 until the whole API runs under Go.
+
+```bash
+cd backend-go
+go test ./... -short                  # offline parity suite, ~6 s (fixtures only)
+CGO_ENABLED=0 go build -o /tmp/onda ./cmd/onda-api
+```
+
+Dependencies are `modernc.org/sqlite` (pure Go, no CGO) and `golang.org/x/crypto` for
+argon2. The evidence — Node↔Go shadow replay, audit-chain cross-verification in both
+directions, DB boot rules, SSE — and the list of unverified assumptions are in
+[`backend-go/MIGRATION-REPORT.md`](backend-go/MIGRATION-REPORT.md).
 
 ## Deploy
 
