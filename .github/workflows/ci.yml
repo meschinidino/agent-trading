@@ -59,3 +59,16 @@ jobs:
         run: go vet ./...
       - name: Offline parity suite
         run: go test ./... -short -count=1
+
+  go-image:
+    name: Go release image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and check runtime user
+        run: |
+          docker build -f deploy/Dockerfile.go -t onda-go:ci .
+          test "$(docker image inspect onda-go:ci --format '{{.Config.User}}')" = '65532:65532'

@@ -4,7 +4,7 @@
 
 Un agente inversor en lenguaje natural que compra acciones y ETFs tokenizados (xStocks) desde una wallet cripto detrás de un confirmation gate. Este repo es `agent-trading`; **Onda** es el nombre del producto.
 
-**Versión del repo: 0.10.1** · **Preview en vivo:** https://onda.wonderfulsky-b50ff12c.eastus.azurecontainerapps.io/ · Demo interna — ejecución paper solamente.
+**Versión del repo: 0.10.2** · **Preview en vivo:** https://onda.wonderfulsky-b50ff12c.eastus.azurecontainerapps.io/ · Demo interna — ejecución paper solamente.
 
 ## Preview en vivo
 
@@ -147,8 +147,8 @@ Decisiones clave (detalle completo en [`docs/specs/`](docs/specs/README.md)):
 comportamiento externo: mismas rutas, campos JSON, códigos de status y de error, reglas de
 sesión/CSRF, gate de confirmación, cadena de auditoría, tools MCP y servidor OAuth,
 leyendo el archivo SQLite de producción sin migración. **No está desplegado**: Node sigue
-siendo el runtime en Azure Container Apps y `VERSION` queda en 0.10.1 hasta que todo el
-API corra en Go.
+siendo el runtime en Azure Container Apps. La imagen Go corre sin root; consultá los
+[permisos de almacenamiento](deploy/README.md) antes de montarle un volumen.
 
 ```bash
 cd backend-go
