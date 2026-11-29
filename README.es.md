@@ -4,7 +4,7 @@
 
 Un agente inversor en lenguaje natural que compra acciones y ETFs tokenizados (xStocks) desde una wallet cripto detrás de un confirmation gate. Este repo es `agent-trading`; **Onda** es el nombre del producto.
 
-**Versión del repo: 0.10.2** · **Preview en vivo:** https://onda.wonderfulsky-b50ff12c.eastus.azurecontainerapps.io/ · Demo interna — ejecución paper solamente.
+**Versión del repo: 0.11.0** · **Preview en vivo:** https://onda.wonderfulsky-b50ff12c.eastus.azurecontainerapps.io/ · Demo interna — ejecución paper solamente.
 
 ## Preview en vivo
 
@@ -142,6 +142,8 @@ Decisiones clave (detalle completo en [`docs/specs/`](docs/specs/README.md)):
 4. Los fills paper acreditan el `outAmount` de la quote solo tras una simulación real en mainnet aprobada, y quedan rotulados paper en todos lados.
 
 ## Backend en Go (vía de paridad)
+
+El plan paper autenticado, el tope de propuestas y la actividad mensual están disponibles **solo para ensayo local en Go**, con `PAPER_PLAN_ENABLED=true`. El flag está apagado por defecto; Node no ofrece la función y la web mantiene ocultos los controles. Ver el [ensayo con fixtures](docs/specs/08-paper-plan.md#ensayo-local-con-fixtures).
 
 [`backend-go/`](backend-go/README.md) es una implementación en Go del API con el mismo
 comportamiento externo: mismas rutas, campos JSON, códigos de status y de error, reglas de
