@@ -60,6 +60,8 @@ VITE_API_URL=http://localhost:3001 pnpm --filter web dev   # web on :5173 (termi
 
 Then open http://localhost:5173, register, create a paper wallet, deposit paper USDC, and type `Invertí 10 USD en el S&P 500` in the chat. Review the confirmation card and complete the slide-to-sign gesture: the fill is credited as paper only after a real mainnet simulation succeeds.
 
+To work on the web app alone against the deployed API, without a local backend, the Vite dev server proxies the API routes to the public origin: no CORS, no extra config. See [docs/dev-setup.md](docs/dev-setup.md) for that path, the session cookie behaviour and the fully local Go alternative.
+
 Notes a new user should know before the first run:
 
 - The API refuses to boot if a token-registry mint does not verify against Jupiter (fail-closed). Jupiter's keyless tier is rate-limited, so a transient verification failure can abort a boot — just retry; it is not a code error.
