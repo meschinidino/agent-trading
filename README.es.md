@@ -118,6 +118,7 @@ Monorepo TypeScript (Node 24, workspaces de pnpm):
 | `agent/` | Scaffold del agente Eve 1.5.0 (instructions espejo + tools finas); el chat corre con el parser determinístico por default (`AGENT_MODE=parser`) |
 | `deploy/` | `Dockerfile` y runbook de deploy en Azure |
 | `tools/devnet-rehearsal/` | Tooling de test aislado para ensayar una transferencia en Solana devnet (sin app, Phantom ni acceso a producción) |
+| `backend-go/` | Implementación en Go del mismo API como target de build independiente (vía de paridad; Node sigue siendo el runtime desplegado — ver [`backend-go/MIGRATION-REPORT.md`](backend-go/MIGRATION-REPORT.md)) |
 | `docs/specs/` | El paquete completo de specs (en español; el idioma de trabajo del proyecto para docs de producto) |
 
 ```mermaid
@@ -139,6 +140,26 @@ Decisiones clave (detalle completo en [`docs/specs/`](docs/specs/README.md)):
 2. Jupiter Swap API v2 cotiza, arma y simula — y, cuando se prenda el flag, ejecuta. Phantom `buy` queda solo como comparación de quote, nunca como ejecutor, porque es opaco en slippage y no acepta un minimum-out explícito.
 3. Phantom MCP cubre el path de demo single-agent (session local, una agent wallet, no multi-tenant); el path multi-usuario es Phantom Connect (fase 2, no implementado).
 4. Los fills paper acreditan el `outAmount` de la quote solo tras una simulación real en mainnet aprobada, y quedan rotulados paper en todos lados.
+
+## Backend en Go (vía de paridad)
+
+[`backend-go/`](backend-go/README.md) es una implementación en Go del API con el mismo
+comportamiento externo: mismas rutas, campos JSON, códigos de status y de error, reglas de
+sesión/CSRF, gate de confirmación, cadena de auditoría, tools MCP y servidor OAuth,
+leyendo el archivo SQLite de producción sin migración. **No está desplegado**: Node sigue
+siendo el runtime en Azure Container Apps y `VERSION` queda en 0.10.1 hasta que todo el
+API corra en Go.
+
+```bash
+cd backend-go
+go test ./... -short                  # suite de paridad offline, ~6 s (solo fixtures)
+CGO_ENABLED=0 go build -o /tmp/onda ./cmd/onda-api
+```
+
+Dependencias: `modernc.org/sqlite` (Go puro, sin CGO) y `golang.org/x/crypto` para argon2.
+La evidencia — replay shadow Node↔Go, verificación cruzada de la cadena de auditoría en
+ambos sentidos, reglas de boot de la DB, SSE — y las suposiciones no verificadas están en
+[`backend-go/MIGRATION-REPORT.md`](backend-go/MIGRATION-REPORT.md).
 
 ## Deploy
 
