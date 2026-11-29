@@ -66,17 +66,19 @@ Clon limpio de la rama, `pnpm install`, `pnpm --filter web dev`, Chromium headle
 - `POST /api/v1/chat/message` con "Invertí 10 USD en el S&P 500" → `200` y la tarjeta de confirmación con precio real de Jupiter ("1 SPYx = US$ 749,40"), lista para el gesto de firma.
 - Recarga de la página: la sesión sigue viva (`/api/v1/me` → `200`) sin volver a loguearse.
 - `GET /api/v1/events` a través del proxy: `200`, llegan los eventos `ready` y `quotes`, y el `EventSource` queda en `readyState 1`. El proxy no bufferea el stream.
-- `GET /health` a través del proxy: `200` con `{"version":"0.10.1","mcpEnabled":true,...}`.
+- `GET /health` a través del proxy: `200` con `{"version":"0.10.1","mcpEnabled":true,"executionEnabled":false,...}`.
+- `/plan` en la web: la página carga contra producción (hoy corre con `PAPER_PLAN_ENABLED=true`) y `GET /api/v1/paper-plan` responde `{"mode":"paper","plan":null,...}` para un usuario nuevo.
+- Sin errores de página en consola durante todo el recorrido.
 
 El mismo recorrido se repitió con el backend Go local del camino largo, con idéntico resultado.
 
-Un detalle que vas a ver: si hacés ráfagas de requests en paralelo, algunos `GET /api/v1/portfolio` vuelven `502` con `{"error":{"code":"JUPITER_UNAVAILABLE","message":"Jupiter price HTTP 429"}}`. Es el tier keyless de Jupiter rate-limiteando, no el proxy ni Azure: pasa igual pegándole directo a la API. La web reintenta y se recupera; si estás probando en loop, espaciá las corridas. Ese error también explica que la tarjeta de confirmación muestre "Saldo después: US$ 0,00" cuando el snapshot del portfolio falló justo en ese momento: el saldo se lee del snapshot, no de la wallet.
+Un detalle que vas a ver: si hacés ráfagas de requests en paralelo, algunos `GET /api/v1/portfolio` vuelven `502` con `{"error":{"code":"JUPITER_UNAVAILABLE","message":"Jupiter price HTTP 429"}}`. Es el tier keyless de Jupiter rate-limiteando, no el proxy ni Azure: pasa igual pegándole directo a la API. La web reintenta y se recupera; si estás probando en loop, espaciá las corridas. Ese mismo caso explica un detalle que vimos en el ensayo: si el snapshot del portfolio no está disponible en el momento del mensaje, la tarjeta de confirmación muestra "Saldo después: US$ 0,00" aunque la wallet tenga US$ 100 (el saldo sale del snapshot, no de la wallet, y se corrige con el siguiente refresh).
 
 ## Probar contra producción tiene límites
 
 - **Es paper y compartido.** `EXECUTION_ENABLED=false`, sin fondos reales, pero la base es única y la comparten todos: el usuario que crees queda ahí para siempre, la app no expone borrado de usuarios. Usá un email descartable y no cargues datos personales.
 - **Los cuatro usuarios `*@example.test` que ya existen son sintéticos**, de los smokes de despliegue. No son tuyos ni sirven como cuenta de pruebas: creá la tuya.
-- **Ventanas de deploy.** El entorno corre una sola réplica y los despliegues reinician la revisión; durante una ventana la URL puede devolver `Error 404 - This Container App is stopped or does not exist` o fallar `/health`. No es tu código: esperá unos minutos y reintentá. Si `/health` no vuelve, avisá en lugar de debuggear el frontend.
+- **Ventanas de deploy.** El entorno corre una sola réplica y los despliegues reinician la revisión. Lo vimos pasar: durante unos diez minutos del deploy del 29 de noviembre la URL devolvió `Error 404 - This Container App is stopped or does not exist` y `/health` en 404, y volvió sola al terminar la ventana. No es tu código: esperá unos minutos y reintentá `/health`. Si no vuelve, avisá en lugar de debuggear el frontend.
 - **Jupiter keyless.** El precio se trae en vivo y el tier público tiene límites; ver arriba.
 
 ## El camino largo: backend Go local, sin depender de la red
