@@ -7,6 +7,12 @@ import (
 	"strings"
 )
 
+const (
+	serverVersion      = "0.10.1"
+	mcpContractVersion = "1.0.0"
+	defaultAgentMode   = "parser"
+)
+
 // Config mirrors apps/api/src/config.ts field by field, same env names and
 // same defaults. ServerVersion stays 0.10.1 until full parity ships.
 type Config struct {
@@ -91,7 +97,7 @@ func DefaultConfig() *Config {
 		SimulationProofTaker: envOr("SIMULATION_PROOF_TAKER", "2AQdpHJ2JpcEgPiATUXjQxA8QmafFegfQwSLWSprPicm"),
 		ExecutionEnabled:     os.Getenv("EXECUTION_ENABLED") == "true",
 		ExecutionMode:        envOr("EXECUTION_MODE", "paper"),
-		AgentMode:            envOr("AGENT_MODE", "parser"),
+		AgentMode:            envOr("AGENT_MODE", defaultAgentMode),
 		GateTTLMs:            int64(numEnv("GATE_TTL_MS", 60000)),
 		SlippageBps:          int64(numEnv("SLIPPAGE_BPS", 50)),
 		PaperFaucetCapUSD:    numEnv("PAPER_FAUCET_CAP_USD", 1000),
@@ -102,7 +108,7 @@ func DefaultConfig() *Config {
 		MCPOAuthRegisterHour: int(numEnv("MCP_OAUTH_REGISTER_PER_HOUR", 10)),
 		MCPOAuthAccessTTLSec: int64(numEnv("MCP_OAUTH_ACCESS_TTL_SEC", 3600)),
 		PublicBaseURL:        strings.TrimSuffix(envOr("PUBLIC_BASE_URL", "http://localhost:5173"), "/"),
-		MCPContractVersion:   "1.0.0",
+		MCPContractVersion:   mcpContractVersion,
 		SQLiteBusyTimeoutMs:  int64(numEnv("SQLITE_BUSY_TIMEOUT_MS", 5000)),
 		SQLiteBootBudgetMs:   int64(numEnv("SQLITE_BOOT_BUDGET_MS", 30000)),
 		SQLiteJournalMode:    defaultJournalMode(),
@@ -116,6 +122,6 @@ func DefaultConfig() *Config {
 		DemoMaxTokens:        1,
 		SSEPriceTickMs:       int64(numEnv("SSE_PRICE_TICK_MS", 12000)),
 		SSEHeartbeatMs:       int64(numEnv("SSE_HEARTBEAT_MS", 20000)),
-		ServerVersion:        "0.10.1",
+		ServerVersion:        serverVersion,
 	}
 }

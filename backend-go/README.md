@@ -49,7 +49,49 @@ backend-go/
 └── scripts/parity-probe.sh
 ```
 
-## Build and run
+## Offline public rehearsal
+
+Build the binary once, then start it alongside Fastify without using the
+full Go server's boot path:
+
+```bash
+# from the repository root
+scratch=$(mktemp -d)
+go -C backend-go build -o "$scratch/onda-api" ./cmd/onda-api
+"$scratch/onda-api" --rehearsal
+# in another terminal:
+curl -fsS http://127.0.0.1:3002/health
+curl -fsS http://127.0.0.1:3002/api/v1/assets
+```
+
+The process only binds IPv4 loopback. Use `--rehearsal-port=0` for a free port
+or set a different port with that flag. The rehearsal ignores app environment
+variables and starts no SQLite database, jobs, auth, SSE, or other application
+routes. SPYx and AAPLx have synthetic prices, and NVDAx simulates an upstream
+outage. Health returns the same fixture shape as the default Fastify health
+response; it is not a list of the routes enabled in the rehearsal.
+
+To compare both actual HTTP servers on ephemeral loopback ports, stop the
+manual run if desired and use the same binary:
+
+```bash
+pnpm --filter api build
+env -i PATH="$PATH" node backend-go/testdata/shadow/public-rehearsal.mjs "$scratch/onda-api"
+rm -r "$scratch"
+```
+
+This probe starts Fastify with an in-memory database and intercepted upstream
+requests, not its normal entrypoint. It compares statuses, JSON and CORS
+headers, covers malformed and browser-denied preflights, and checks that Go
+doesn't open other app routes or create files. For the public Go routes, CORS
+reflects a supplied origin, keeps credentials enabled, and advertises only
+`GET,HEAD,POST` as Fastify does. A preflight for DELETE still returns 204, but
+does not advertise DELETE; the browser rejects it.
+
+## Full Go server
+
+Without `--rehearsal`, the Go entrypoint opens SQLite, calls Jupiter during its
+boot check, and listens on all interfaces. It is not the offline rehearsal.
 
 ```bash
 # from backend-go/
