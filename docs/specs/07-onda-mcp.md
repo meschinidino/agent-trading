@@ -1,5 +1,8 @@
 # 07 — Onda MCP (Bring Your Own Agent)
 
+> DIN-45: MCP cotiza y propone exclusivamente en paper. Puede consultar el recibo real previo del mismo usuario; distingue intento incierto, red observada, error finalizado y discrepancia. Los tokens MCP no autentican la prueba de posesión ni el flujo web.
+
+
 ## Objetivo
 
 Definir Onda como infraestructura operable desde agentes externos vía Model Context Protocol (MCP), sin duplicar la lógica de negocio ni debilitar el confirmation gate: un usuario le dice a ChatGPT, Claude o Cursor "quiero comprar S&P 500", ese agente cotiza y propone vía Onda MCP, y **la firma ocurre siempre en Onda** (web, slide-to-sign), nunca en el chat externo. Esta spec es de fase 1.2: especifica el contrato implementable; no implementa código.

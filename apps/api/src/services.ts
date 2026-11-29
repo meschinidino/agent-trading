@@ -139,7 +139,6 @@ export async function executeConfirmation(db: DB, confirmationId: string) {
     hub.confirmation(c.user_id, failed);
     return failed;
   };
-  if (config.executionEnabled) return fail("EXECUTION_NOT_IMPLEMENTED_IN_MVP", "EXECUTION_ENABLED=true pero el path real (Jupiter tx + firma MCP + reconciliación) no se habilita en v0.1.0");
   if (!q?.transaction_b64) return fail("NO_TRANSACTION", "La quote no trajo transacción de Jupiter para simular");
   // 1) Simulación fiel con taker = agent wallet (sin fondeo): se registra tal cual devuelve el RPC.
   let agentSim; try { agentSim = await simulate(q.transaction_b64); } catch (e: any) { return fail("SIMULATION_RPC_ERROR", `La simulación RPC falló: ${e.message}`, undefined, "agent-wallet"); }

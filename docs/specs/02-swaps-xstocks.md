@@ -1,5 +1,8 @@
 # 02 — Swaps y xStocks
 
+> DIN-45: el descubrimiento de rutas no habilita ninguna compra real. Antes de abrir la firma hay que acotar por completo los efectos del mensaje v0. El camino Phantom MCP documentado abajo es histórico.
+
+
 ## Objetivo
 
 Definir cómo se ejecuta un swap USDC → xStock, con qué proveedor, bajo qué reglas de quote y slippage, y sobre qué token registry cerrado.

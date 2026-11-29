@@ -17,6 +17,8 @@ import { allAssetInfo, assetInfoFor } from "./asset-info-service.js";
 import { hub, quoteSnapshot, startPriceTicker } from "./events.js";
 import { REGISTRY } from "./registry.js";
 import { balanceQuery, connectedWalletBalances } from "./connected-wallet.js";
+import { globalBlocker, receiptOf, reconcileDue, reconcileReal, refuseRealExecution, rejectRealProposal, realReservedAtomic } from "./real-execution.js";
+import { createWalletChallenge, verifyWalletChallenge } from "./wallet-control.js";
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { join, extname } from "node:path";
 
@@ -44,7 +46,10 @@ export async function buildApp(dbPath = config.databasePath) {
   const demoSweeper = setInterval(() => { try { cleanupExpiredDemo(db); } catch {} }, 300000);
   if (typeof (demoSweeper as any).unref === "function") (demoSweeper as any).unref();
   try { cleanupExpiredDemo(db); } catch {}
-  app.get("/health", async () => ({ ok: true, version: config.serverVersion, executionEnabled: config.executionEnabled, agentMode: config.agentMode, mcpEnabled: config.mcpEnabled, mcpContractVersion: config.mcpContractVersion, sseEnabled: true, demoModeEnabled: config.demoModeEnabled }));
+  const reconciler = setInterval(() => { void reconcileDue(db).catch(() => {}); }, 30_000);
+  reconciler.unref();
+  app.addHook("onClose", async () => clearInterval(reconciler));
+  app.get("/health", async () => ({ ok: true, version: config.serverVersion, executionEnabled: false, executionMode: "paper", realExecutionNetwork: null, agentMode: config.agentMode, mcpEnabled: config.mcpEnabled, mcpContractVersion: config.mcpContractVersion, sseEnabled: true, demoModeEnabled: config.demoModeEnabled }));
 
   // Roadmap 1.1 (DIN-35): SSE con la MISMA sesión web (cookie HttpOnly).
   // GET no muta estado, así que no exige CSRF (el codebase lo exige en POST).
@@ -164,7 +169,7 @@ export async function buildApp(dbPath = config.databasePath) {
     } catch (e) { return replyErr(reply, e); }
   });
   app.post("/api/v1/wallets/:id/deposit", async (req: any, reply) => {
-    try { auth(req); csrf(req); const w = db.prepare("SELECT * FROM wallets WHERE id=?").get(req.params.id) as any; if (!w || w.user_id !== req.user.id) throw err("NOT_FOUND", "Wallet no encontrada", 404);
+    try { auth(req); csrf(req); const w = db.prepare("SELECT * FROM wallets WHERE id=?").get(req.params.id) as any; if (!w || w.user_id !== req.user.id || w.mode !== "paper") throw err("NOT_FOUND", "Wallet no encontrada", 404);
       const amountUsd = Number(req.body?.amountUsd); if (!amountUsd || amountUsd <= 0) throw err("VALIDATION", "amountUsd inválido", 422);
       const total = db.prepare("SELECT COALESCE(SUM(amount_usd),0) s FROM paper_ledger WHERE user_id=? AND kind='paper_faucet'").get(req.user.id) as any;
       if (Number(total.s) + amountUsd > config.paperFaucetCapUsd) throw err("FAUCET_CAP", `Faucet paper capped a ${config.paperFaucetCapUsd} USD total`, 422);
@@ -184,8 +189,26 @@ export async function buildApp(dbPath = config.databasePath) {
       return { quoteId: quote.id, inAmount: quote.amountInAtomic, outAmount: quote.quotedOutAtomic, minOut: quote.minOutAtomic, slippageBps: quote.slippageBps, priceImpactPct: quote.priceImpactPct, expiresAt: quote.expiresAt, warning, mode: "paper", quoteAgeMs: 0 }; } catch (e) { return replyErr(reply, e); }
   });
 
+  const walletContext = (req: any) => ({ userId: req.user.id, sessionId: req.session.id, origin: req.headers.origin });
+  app.get("/api/v1/execution/status", async (req: any, reply) => {
+    try {
+      auth(req);
+      reply.header("cache-control", "no-store");
+      return { available: false, enabled: false, blocker: globalBlocker(), network: null, reservedAtomic: realReservedAtomic(db, req.user.id)?.toString() ?? null };
+    } catch (e) { return replyErr(reply, e); }
+  });
+  app.post("/api/v1/execution/wallet-challenge", async (req: any, reply) => {
+    try { auth(req); csrf(req); rateLimit(`wallet-challenge:${req.user.id}`, 5, 60000); return createWalletChallenge(db, walletContext(req), req.body?.walletAddress); } catch (e) { return replyErr(reply, e); }
+  });
+  app.post("/api/v1/execution/wallet-proof", async (req: any, reply) => {
+    try { auth(req); csrf(req); rateLimit(`wallet-proof:${req.user.id}`, 10, 60000); return verifyWalletChallenge(db, walletContext(req), req.body?.walletAddress, req.body?.signature); } catch (e) { return replyErr(reply, e); }
+  });
+  app.post("/api/v1/real/proposals", async (req: any, reply) => {
+    try { auth(req); csrf(req); return rejectRealProposal(db, walletContext(req), req.body?.walletAddress); } catch (e) { return replyErr(reply, e); }
+  });
   app.post("/api/v1/chat/message", async (req: any, reply) => {
     try { auth(req); csrf(req); rateLimit(`chat:${req.user.id}`, 20, 60000);
+      if (req.body?.execution === "real") return rejectRealProposal(db, walletContext(req), req.body.walletAddress);
       const text = String(req.body?.message || ""); if (!text.trim()) throw err("VALIDATION", "Mensaje vacío", 422);
       const wallet = getPaperWallet(db, req.user.id);
       let intent; try { intent = parseIntent(text); } catch (e: any) { return { reply: "Ese monto tiene más de 2 decimales y no lo puedo procesar sin redondear. Probá con centavos, por ejemplo 10,50 USD.", mode: "paper" }; }
@@ -217,6 +240,7 @@ export async function buildApp(dbPath = config.databasePath) {
   function ownedConfirmation(req: any) { const c = db.prepare("SELECT * FROM confirmations WHERE id=?").get(req.params.id) as any; if (!c || c.user_id !== req.user.id) throw err("NOT_FOUND", "Confirmation no encontrada", 404); return c; }
   app.post("/api/v1/confirmations/:id/present", async (req: any, reply) => {
     try { auth(req); csrf(req); let c = ownedConfirmation(req);
+      if (c.mode === "real") return refuseRealExecution();
       if (c.status === "proposed") { db.prepare("UPDATE confirmations SET status='pending_confirmation', presented_at=? WHERE id=?").run(nowIso(), c.id); appendAudit(db, c.id, req.user.id, "presented", {}); c = db.prepare("SELECT * FROM confirmations WHERE id=?").get(c.id); hub.confirmation(req.user.id, c); }
       if (c.status !== "pending_confirmation") return { id: c.id, status: c.status, expiresAt: c.expires_at };
       const exp = effectiveExpiry(c); db.prepare("UPDATE confirmations SET expires_at=? WHERE id=?").run(exp, c.id);
@@ -224,12 +248,13 @@ export async function buildApp(dbPath = config.databasePath) {
   });
   app.post("/api/v1/confirmations/:id/confirm", async (req: any, reply) => {
     try { auth(req); csrf(req); const c = ownedConfirmation(req);
+      if (c.mode === "real") return refuseRealExecution();
       if (["confirmed", "executing", "executed"].includes(c.status)) return { id: c.id, status: c.status, mode: c.mode };
       if (c.status === "superseded") throw err("CONFIRMATION_SUPERSEDED", "Esta propuesta ya no está vigente porque hay una más nueva. Fijate en la última tarjeta.", 409);
       if (c.status === "rejected") throw err("CONFIRMATION_REJECTED", "Esta propuesta fue rechazada", 409);
       if (c.status !== "pending_confirmation") throw err("CONFIRMATION_NOT_PENDING", `Estado ${c.status} no confirmable`, 409);
       const exp = effectiveExpiry(c); if (exp && Date.now() > new Date(exp).getTime()) { db.prepare("UPDATE confirmations SET status='expired' WHERE id=?").run(c.id); appendAudit(db, c.id, req.user.id, "expired", {}); hub.confirmation(req.user.id, db.prepare("SELECT * FROM confirmations WHERE id=?").get(c.id)); throw err("confirmation_expired", "La cotización venció y la compra no se hizo. ¿Querés que te cotice de nuevo?", 409); }
-      db.prepare("UPDATE confirmations SET status='confirmed', decided_at=?, decided_by=? WHERE id=?").run(nowIso(), req.user.id, c.id);
+      if (!db.prepare("UPDATE confirmations SET status='confirmed', decided_at=?, decided_by=? WHERE id=? AND status='pending_confirmation'").run(nowIso(), req.user.id, c.id).changes) throw err("CONFIRMATION_NOT_PENDING", "La propuesta ya no está pendiente", 409);
       appendAudit(db, c.id, req.user.id, "confirmed", { decidedBy: req.user.id });
       hub.confirmation(req.user.id, db.prepare("SELECT * FROM confirmations WHERE id=?").get(c.id));
       const done: any = await executeConfirmation(db, c.id);
@@ -240,8 +265,13 @@ export async function buildApp(dbPath = config.databasePath) {
       else message = `La compra no se pudo ejecutar (${done.error_code}). No se debitó nada de tu wallet. Quedó registrada como #${c.id}.`;
       return { id: c.id, status: done.status, mode: "paper", execution: ex ? { simulationMode: ex.simulation_mode, actualOutAtomic: ex.actual_out_atomic } : undefined, message }; } catch (e) { return replyErr(reply, e); }
   });
+  app.post("/api/v1/confirmations/:id/submit", async (req: any, reply) => {
+    try { auth(req); csrf(req); ownedConfirmation(req); return refuseRealExecution(); } catch (e) { return replyErr(reply, e); }
+  });
+  app.post("/api/v1/confirmations/:id/reconcile", async (req: any, reply) => { try { auth(req); csrf(req); const c = ownedConfirmation(req); rateLimit(`real-reconcile:${req.user.id}`, 20, 60000); return await reconcileReal(db, c.id); } catch (e) { return replyErr(reply, e); } });
   app.post("/api/v1/confirmations/:id/reject", async (req: any, reply) => {
     try { auth(req); csrf(req); const c = ownedConfirmation(req);
+      if (c.mode === "real") return refuseRealExecution();
       if (c.status === "rejected") return { id: c.id, status: "rejected" };
       if (c.status === "superseded") throw err("CONFIRMATION_SUPERSEDED", "Esta propuesta ya no está vigente porque hay una más nueva. Fijate en la última tarjeta.", 409);
       if (!["proposed", "pending_confirmation"].includes(c.status)) throw err("CONFIRMATION_NOT_REJECTABLE", `Estado ${c.status} no rechazable`, 409);
@@ -250,7 +280,7 @@ export async function buildApp(dbPath = config.databasePath) {
       hub.confirmation(req.user.id, db.prepare("SELECT * FROM confirmations WHERE id=?").get(c.id));
       return { id: c.id, status: "rejected", message: "Compra cancelada. No se movió nada de tu wallet." }; } catch (e) { return replyErr(reply, e); }
   });
-  app.get("/api/v1/confirmations/:id", async (req: any, reply) => { try { auth(req); const c = ownedConfirmation(req); const tkn = bySymbol(c.symbol); const dec = tkn?.decimals ?? 8; return { id: c.id, status: c.status, mode: c.mode, symbol: c.symbol, side: c.side, amountUsd: Number(c.amount_in_atomic) / 1e6, quotedOut: String(Number(c.quoted_out_atomic) / 10 ** dec), minOut: String(Number(c.min_out_atomic) / 10 ** dec), slippageBps: c.slippage_bps, priceImpactPct: c.price_impact_pct, expiresAt: c.expires_at, txSignature: null, proposedVia: c.proposed_via ? JSON.parse(c.proposed_via) : null }; } catch (e) { return replyErr(reply, e); } });
+  app.get("/api/v1/confirmations/:id", async (req: any, reply) => { try { auth(req); const c = ownedConfirmation(req); const tkn = bySymbol(c.symbol); const dec = tkn?.decimals ?? 8; return { symbol: c.symbol, side: c.side, amountUsd: Number(c.amount_in_atomic) / 1e6, quotedOut: String(Number(c.quoted_out_atomic) / 10 ** dec), minOut: String(Number(c.min_out_atomic) / 10 ** dec), slippageBps: c.slippage_bps, priceImpactPct: c.price_impact_pct, expiresAt: c.expires_at, ...(c.mode === "real" ? receiptOf(db, c) : { id: c.id, status: c.status, mode: c.mode, txSignature: null, errorCode: c.error_code ?? null }), proposedVia: c.proposed_via ? JSON.parse(c.proposed_via) : null }; } catch (e) { return replyErr(reply, e); } });
   app.get("/api/v1/assets", async (req: any, reply) => {
     try {
       const info = await allAssetInfo();
@@ -265,7 +295,20 @@ export async function buildApp(dbPath = config.databasePath) {
     } catch (e) { return replyErr(reply, e); }
   });
   app.get("/api/v1/portfolio", async (req: any, reply) => { try { auth(req); return await portfolioFor(db, req.user.id); } catch (e) { return replyErr(reply, e); } });
-  app.get("/api/v1/transactions", async (req: any, reply) => { try { auth(req); const rows = db.prepare("SELECT * FROM confirmations WHERE user_id=? ORDER BY created_at DESC LIMIT 50").all(req.user.id) as any[]; return { items: rows.map((c) => ({ id: c.id, type: c.side, symbol: c.symbol, amountUsd: c.side === "buy" ? Number(c.amount_in_atomic) / 1e6 : null, status: c.status, mode: c.mode, txSignature: null, createdAt: c.created_at })) }; } catch (e) { return replyErr(reply, e); } });
+  app.get("/api/v1/transactions", async (req: any, reply) => {
+    try {
+      auth(req);
+      const recent = db.prepare("SELECT * FROM confirmations WHERE user_id=? ORDER BY created_at DESC LIMIT 50").all(req.user.id) as any[];
+      const archived = db.prepare(`SELECT c.* FROM confirmations c LEFT JOIN orders o ON o.confirmation_id=c.id
+        WHERE c.user_id=? AND c.mode='real' AND (o.signature_intent IS NOT NULL OR c.status IN ('submitting','submitted','executed')) ORDER BY c.created_at DESC`).all(req.user.id) as any[];
+      const known = new Set(recent.map((c) => c.id));
+      const retained = archived.filter((c) => !known.has(c.id) && ["outcome_unknown", "broadcast_observed", "finalized_discrepancy"].includes(receiptOf(db, c).executionState));
+      return { items: [...retained, ...recent].map((c) => ({
+        type: c.side, symbol: c.symbol, amountUsd: c.side === "buy" ? Number(c.amount_in_atomic) / 1e6 : null,
+        createdAt: c.created_at, ...(c.mode === "real" ? receiptOf(db, c) : { id: c.id, status: c.status, mode: c.mode, txSignature: null }),
+      })) };
+    } catch (e) { return replyErr(reply, e); }
+  });
 
   registerOAuth(app as any, db, { auth: (req: any) => { auth(req); if (req.demoExpiresAt) throw err("FORBIDDEN", "La demo no autoriza clientes OAuth", 403); }, csrf });
   registerMcp(app as any, db, { checkQuoteBudget, rateLimitMcp: mcpRateLimit });

@@ -6,6 +6,7 @@ import { appendAudit, type DB } from "./db.js";
 import { config } from "./config.js";
 import { fmtAtomic } from "./parser.js";
 import { REGISTRY, byMint, bySymbol } from "./registry.js";
+import { receiptOf } from "./real-execution.js";
 import { createConfirmation, createQuote, err, getPaperWallet, portfolioFor } from "./services.js";
 import { assetInfoFor } from "./asset-info-service.js";
 import { authenticateToken, requireScope, type TokenAuth } from "./mcp-tokens.js";
@@ -92,7 +93,7 @@ export function createMcpServer(db: DB, auth: TokenAuth, client: { name?: string
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   }, wrap(async () => {
     requireScope(auth, "read:portfolio");
-    return { mode: "paper", executionEnabled: config.executionEnabled, serverVersion: config.serverVersion, mcpContractVersion: config.mcpContractVersion, perProposalCapUsd: config.paperPerProposalCapUsd, dailyCapUsd: config.paperDailyCapUsd, slippageBps: config.slippageBps, maxPriceImpactPct: 3, confirmationTtlSeconds: Math.round(config.gateTtlMs / 1000), quoteTtlSeconds: 30, scopes: auth.scopes };
+    return { mode: "paper", mcpCanExecute: false, realExecutionAvailable: false, executionEnabled: false, serverVersion: config.serverVersion, mcpContractVersion: config.mcpContractVersion, perProposalCapUsd: config.paperPerProposalCapUsd, dailyCapUsd: config.paperDailyCapUsd, slippageBps: config.slippageBps, maxPriceImpactPct: 3, confirmationTtlSeconds: Math.round(config.gateTtlMs / 1000), quoteTtlSeconds: 30, scopes: auth.scopes };
   }));
 
   server.registerTool("onda_quote_swap", {
@@ -125,7 +126,7 @@ export function createMcpServer(db: DB, auth: TokenAuth, client: { name?: string
     if (!wallet) throw err("VALIDATION", "El usuario todavía no tiene paper wallet en Onda.", 422);
     const proposedVia = { channel: "mcp", authMethod: auth.kind === "oauth" ? "oauth" : "api_token", tokenId: auth.tokenId, clientName: client.name, clientVersion: client.version };
     const q = db.prepare("SELECT * FROM quotes WHERE id=?").get(String(quoteId)) as any;
-    if (!q || q.user_id !== auth.userId) throw err("NOT_FOUND", "Quote no encontrada", 404);
+    if (!q || q.user_id !== auth.userId || q.wallet_id !== wallet.id) throw err("NOT_FOUND", "Quote no encontrada", 404);
     const tokenForQuote = byMint(q.output_mint); const symbolForQuote = tokenForQuote?.symbol || "SPYx";
     const sideForQuote = q.output_mint === "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" ? "sell" : "buy";
     const conf: any = createConfirmation(db, auth.userId, wallet.id, String(quoteId), `MCP propose vía ${client.name || "cliente MCP"}`, symbolForQuote, sideForQuote as "buy" | "sell", proposedVia);
@@ -145,10 +146,11 @@ export function createMcpServer(db: DB, auth: TokenAuth, client: { name?: string
     const c = db.prepare("SELECT * FROM confirmations WHERE id=?").get(String(confirmationId)) as any;
     if (!c || c.user_id !== auth.userId) throw err("NOT_FOUND", "Confirmation no encontrada", 404);
     const outToken = byMint(c.output_mint) || bySymbol(c.symbol)!;
-    const status = ["proposed", "pending_confirmation", "confirmed", "executing"].includes(c.status) ? "pending" : c.status;
+    const status = ["proposed", "pending_confirmation", "confirmed", "executing", "awaiting_signature", "submitting", "submitted"].includes(c.status) ? "pending" : c.status;
+    const real = c.mode === "real" ? receiptOf(db, c) : null;
     const ex = c.status === "executed" ? db.prepare("SELECT e.actual_out_atomic FROM executions e JOIN orders o ON o.id=e.order_id WHERE o.confirmation_id=?").get(c.id) as any : null;
-    const actualAtomic = ex?.actual_out_atomic || (c.status === "executed" ? c.quoted_out_atomic : null);
-    return { mode: "paper", confirmationId: c.id, status, ...(c.status === "executing" ? { statusDetail: "executing" } : {}), symbol: c.symbol, amountInUsd: Number(c.amount_in_atomic) / 1e6, quotedOut: Number(c.quoted_out_atomic) / 10 ** outToken.decimals, quotedOutAtomic: c.quoted_out_atomic, minOut: Number(c.min_out_atomic) / 10 ** outToken.decimals, minOutAtomic: c.min_out_atomic, slippageBps: c.slippage_bps, priceImpactPct: c.price_impact_pct, createdAt: c.created_at, expiresAt: c.expires_at, decidedAt: c.decided_at || undefined, executedAt: c.executed_at || undefined, ...(actualAtomic ? { actualOut: Number(actualAtomic) / 10 ** outToken.decimals, actualOutAtomic: actualAtomic } : {}), ...(c.error_code ? { errorCode: c.error_code } : {}) };
+    const actualAtomic = real?.actualOutAtomic ?? ex?.actual_out_atomic ?? (c.mode === "paper" && c.status === "executed" ? c.quoted_out_atomic : null);
+    return { mode: c.mode, confirmationId: c.id, status: real?.status ?? status, ...(real ? { txSignature: real.txSignature, explorerUrl: real.explorerUrl, finalized: real.finalized, executionState: real.executionState, feeLamports: real.feeLamports, slot: real.slot, errorCode: real.errorCode } : {}), ...(c.status === "executing" ? { statusDetail: "executing" } : {}), symbol: c.symbol, amountInUsd: Number(c.amount_in_atomic) / 1e6, quotedOut: Number(c.quoted_out_atomic) / 10 ** outToken.decimals, quotedOutAtomic: c.quoted_out_atomic, minOut: Number(c.min_out_atomic) / 10 ** outToken.decimals, minOutAtomic: c.min_out_atomic, slippageBps: c.slippage_bps, priceImpactPct: c.price_impact_pct, createdAt: c.created_at, expiresAt: c.expires_at, decidedAt: c.decided_at || undefined, executedAt: c.executed_at || undefined, ...(actualAtomic ? { actualOut: Number(actualAtomic) / 10 ** outToken.decimals, actualOutAtomic: actualAtomic } : {}), ...(!real && c.error_code ? { errorCode: c.error_code } : {}) };
   }));
 
   return server;
