@@ -195,7 +195,7 @@ func (a *App) Handler() http.Handler {
 		a.routePatterns = append(a.routePatterns, pattern)
 	}
 
-	register("GET /health", a.handleHealth)
+	a.registerPublicRoutes(register)
 	register("GET /api/v1/events", a.handleEvents)
 	register("POST /api/v1/auth/register", a.handleRegister)
 	register("POST /api/v1/auth/login", a.handleLogin)
@@ -226,16 +226,14 @@ func (a *App) Handler() http.Handler {
 	register("POST /api/v1/confirmations/{id}/confirm", a.wrapErr(a.handleConfirm))
 	register("POST /api/v1/confirmations/{id}/reject", a.wrapErr(a.handleReject))
 	register("GET /api/v1/confirmations/{id}", a.wrapErr(a.handleGetConfirmation))
-	register("GET /api/v1/assets", a.handleAssets)
-	register("GET /api/v1/assets/{symbol}", a.handleAsset)
 	register("GET /api/v1/portfolio", a.wrapErr(a.handlePortfolio))
 	register("GET /api/v1/transactions", a.wrapErr(a.handleTransactions))
 	a.registerOAuth(register)
 	a.registerMCP(register)
 	mux.HandleFunc("/", a.handleFallback)
 	a.routePatterns = append(a.routePatterns, "/")
-	a.handler = mux
-	return mux
+	a.handler = publicCORS(mux)
+	return a.handler
 }
 
 // reqCtx carries the per-request session state Node attaches to req.

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"log"
 	"os"
@@ -12,6 +13,13 @@ import (
 )
 
 func main() {
+	rehearsal := flag.Bool("rehearsal", false, "serve only public routes with offline fixtures on loopback")
+	rehearsalPort := flag.Int("rehearsal-port", 3002, "loopback port for rehearsal (0 selects a free port)")
+	flag.Parse()
+	if *rehearsal {
+		log.Fatal(serveRehearsal(*rehearsalPort))
+	}
+
 	cfg := onda.DefaultConfig()
 	dbPath := cfg.DatabasePath
 	app, err := onda.New(cfg, dbPath, nil)
